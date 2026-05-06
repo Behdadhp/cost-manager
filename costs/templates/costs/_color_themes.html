@@ -1,0 +1,19 @@
+<div class="card p-4 {{ wrapper_class }}">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <span class="section-label">Color themes</span>
+    <span class="text-muted small">Categories sharing a color belong to the same theme</span>
+  </div>
+  <div class="row g-3">
+    {% for t in color_themes %}
+      <div class="col-6 col-md-4 col-xl">
+        <div class="d-flex align-items-start gap-2">
+          <span style="display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:{{ t.color }};margin-top:.4rem;flex:none"></span>
+          <div class="flex-fill" style="min-width:0">
+            <div style="font-weight:600;font-size:.9rem">{{ t.label }}</div>
+            <div class="text-muted small">{{ t.categories|join:', ' }}</div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>

@@ -1,0 +1,315 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard · Cost Manager{% endblock %}
+{% block content %}
+
+{# ───── Header ───── #}
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+  <div>
+    <h1 class="h3 mb-1" style="font-weight:700;letter-spacing:-0.025em;">Dashboard</h1>
+    <p class="text-muted mb-0 small">
+      {% if drill_label %}{{ drill_label }}{% else %}{% for k, label in range_choices %}{% if k == selected_range %}{{ label }}{% endif %}{% endfor %}{% endif %}
+      {% if focus_start and focus_end %} · {{ focus_start|date:'d M Y' }} – {{ focus_end|date:'d M Y' }}{% endif %}
+    </p>
+  </div>
+  <a href="{% url 'statement_upload' %}" class="btn btn-primary"><i class="bi bi-upload"></i> Upload statement</a>
+</div>
+
+{# ───── Range pills ───── #}
+<div class="mb-4 d-flex align-items-center gap-2 flex-wrap">
+  <div class="pill-bar">
+    <a href="?range=this_month{% if drill_month %}&month={{ drill_month }}{% endif %}" class="{% if selected_range == 'this_month' %}active{% endif %}">1M</a>
+    <a href="?range=last_3{% if drill_month %}&month={{ drill_month }}{% endif %}"     class="{% if selected_range == 'last_3' %}active{% endif %}">3M</a>
+    <a href="?range=last_6{% if drill_month %}&month={{ drill_month }}{% endif %}"     class="{% if selected_range == 'last_6' %}active{% endif %}">6M</a>
+    <a href="?range=last_year{% if drill_month %}&month={{ drill_month }}{% endif %}"  class="{% if selected_range == 'last_year' %}active{% endif %}">1Y</a>
+    <a href="?range=ytd{% if drill_month %}&month={{ drill_month }}{% endif %}"        class="{% if selected_range == 'ytd' %}active{% endif %}">YTD</a>
+    <a href="?range=all"                                                                class="{% if selected_range == 'all' %}active{% endif %}">All</a>
+    <a href="#" id="custom-range-toggle"                                                class="{% if selected_range == 'custom' %}active{% endif %}"><i class="bi bi-calendar3"></i> Custom</a>
+  </div>
+  {% if drill_label %}
+    <span class="pill" style="background:#eef2ff;color:#4338ca;margin-left:.5rem"><i class="bi bi-funnel-fill"></i> Focused on {{ drill_label }}</span>
+    <a href="?range={{ selected_range }}{% if start and selected_range == 'custom' %}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% endif %}" class="text-muted text-decoration-none small">Clear focus</a>
+  {% endif %}
+</div>
+
+<form method="get" id="custom-range-form" class="card p-3 mb-4" style="{% if selected_range != 'custom' %}display:none{% endif %}">
+  <input type="hidden" name="range" value="custom">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Start</label><input type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-control"></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">End</label><input type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-control"></div>
+    <div class="col-md-4"><button class="btn btn-primary w-100">Apply custom range</button></div>
+  </div>
+</form>
+
+{# ───── Hero band ───── #}
+<div class="card p-4 mb-4">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-5">
+      <div class="section-label mb-2">Total spent</div>
+      <div class="hero-number">€{{ total|floatformat:2 }}</div>
+      {% if pct_change is not None %}
+        <div class="mt-2 small">
+          {% if pct_change > 0 %}<span class="trend-up"><i class="bi bi-arrow-up-right"></i> {{ pct_change|floatformat:1 }}%</span>
+          {% elif pct_change < 0 %}<span class="trend-down"><i class="bi bi-arrow-down-right"></i> {{ pct_change|floatformat:1 }}%</span>
+          {% else %}<span class="text-muted">flat</span>{% endif %}
+          <span class="text-muted">vs previous · €{{ prev_total|floatformat:2 }}</span>
+        </div>
+      {% else %}
+        <div class="mt-2 small text-muted">No prior period for comparison</div>
+      {% endif %}
+    </div>
+    <div class="col-lg-7">
+      <div class="row g-0">
+        <div class="col-4 mini-stat px-3">
+          <div class="label">Transactions</div>
+          <div class="value">{{ txn_count }}</div>
+        </div>
+        <div class="col-4 mini-stat px-3" style="border-left:1px solid var(--border);border-right:1px solid var(--border);">
+          <div class="label">{% if drill_label %}Month total{% else %}Avg / month{% endif %}</div>
+          <div class="value">€{{ avg_per_month|floatformat:2 }}</div>
+        </div>
+        <div class="col-4 mini-stat px-3">
+          <div class="label">Refunds</div>
+          <div class="value">{% if refund_count %}€{{ refund_total|floatformat:2 }}{% else %}—{% endif %}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ───── Color themes ───── #}
+{% include 'costs/_color_themes.html' with wrapper_class='mb-4' %}
+
+{# ───── Spending trend (full width) ───── #}
+<div class="card p-4 mb-4">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <span class="section-label">Spending trend</span>
+    <div class="toggle-bar" id="trend-toggle">
+      <button data-mode="total" class="active">Total</button>
+      <button data-mode="theme">By theme</button>
+    </div>
+  </div>
+  {% if monthly_keys_json == '[]' %}
+    <div class="empty"><i class="bi bi-bar-chart"></i><p class="mt-2 mb-0">No data in this range.</p></div>
+  {% else %}
+    <div style="height:340px"><canvas id="monthlyChart"></canvas></div>
+  {% endif %}
+</div>
+
+{# ───── 50/50: Category + Top merchants ───── #}
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="card p-4 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <span class="section-label">By category{% if selected_dcolors %} <span class="text-muted" style="font-weight:500;text-transform:none;letter-spacing:0">· {{ selected_dcolors|length }} theme{{ selected_dcolors|length|pluralize }}</span>{% endif %}</span>
+        <div class="d-flex gap-1 align-items-center">
+          {% if selected_dcolors %}
+            <a href="?range={{ selected_range }}{% if drill_month %}&month={{ drill_month }}{% endif %}{% if selected_range == 'custom' and start %}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% endif %}"
+               class="btn btn-sm btn-link text-muted text-decoration-none"><i class="bi bi-arrow-counterclockwise"></i> Reset</a>
+          {% endif %}
+          <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+              <i class="bi bi-funnel"></i> Filter
+            </button>
+            <form method="get" class="dropdown-menu dropdown-menu-end p-3" style="min-width:260px">
+              <input type="hidden" name="range" value="{{ selected_range }}">
+              {% if drill_month %}<input type="hidden" name="month" value="{{ drill_month }}">{% endif %}
+              {% if selected_range == 'custom' and start %}<input type="hidden" name="start" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="end" value="{{ end|date:'Y-m-d' }}">{% endif %}
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="section-label">Show themes</span>
+                <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none p-0" id="dcat-clear">Clear</button>
+              </div>
+              {% for t in color_themes %}
+                <div class="form-check py-1">
+                  <input class="form-check-input dcat-cb" type="checkbox" name="dcolor" value="{{ t.color }}"
+                         id="dcol-{{ forloop.counter }}"
+                         {% if t.color in selected_dcolors %}checked{% endif %}>
+                  <label class="form-check-label d-flex align-items-center gap-2 w-100" for="dcol-{{ forloop.counter }}" style="white-space:nowrap">
+                    <span style="display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:{{ t.color }};flex:none"></span>
+                    <span style="font-weight:500">{{ t.label }}</span>
+                  </label>
+                </div>
+              {% endfor %}
+              <div class="form-check py-1 mt-1 pt-2 border-top">
+                <input class="form-check-input dcat-cb" type="checkbox" name="dcolor" value="none" id="dcol-none"
+                       {% if 'none' in selected_dcolors %}checked{% endif %}>
+                <label class="form-check-label text-muted d-flex align-items-center gap-2" for="dcol-none" style="white-space:nowrap">
+                  <span style="display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:#cbd5e1;flex:none"></span>
+                  Uncategorized
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm w-100 mt-3">Apply</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% if cat_labels_json == '[]' %}
+        <div class="empty"><i class="bi bi-tags"></i><p class="mt-2 mb-0">No categorized costs.</p></div>
+      {% else %}
+        <div class="row align-items-center g-3">
+          <div class="col-5">
+            <div style="height:240px"><canvas id="categoryChart"></canvas></div>
+          </div>
+          <div class="col-7">
+            {% for cat_id, label, val, color in category_breakdown %}
+              <a href="{% url 'cost_list' %}?category={% if cat_id %}{{ cat_id }}{% else %}none{% endif %}{% if focus_start %}&start={{ focus_start|date:'Y-m-d' }}{% endif %}{% if focus_end %}&end={{ focus_end|date:'Y-m-d' }}{% endif %}"
+                 class="d-flex justify-content-between align-items-center py-1 px-2 text-reset text-decoration-none rounded category-row">
+                <span class="d-flex align-items-center gap-2 text-truncate"><span style="display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:{{ color }};flex:none"></span><span class="text-truncate">{{ label }}</span></span>
+                <span class="amount small">€{{ val|floatformat:2 }}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-4 h-100">
+      <div class="section-label mb-3">Top merchants</div>
+      {% if top_merchants %}
+        <div>
+          {% for m in top_merchants %}
+            <a href="{% url 'cost_list' %}?q={{ m.name|urlencode }}{% if focus_start %}&start={{ focus_start|date:'Y-m-d' }}{% endif %}{% if focus_end %}&end={{ focus_end|date:'Y-m-d' }}{% endif %}"
+               class="merchant-row text-reset text-decoration-none">
+              <span class="avatar">{{ m.name|slice:':1'|upper }}</span>
+              <div class="flex-fill text-truncate">
+                <div class="text-truncate" style="font-weight:500">{{ m.name }}</div>
+                <div class="text-muted small">{{ m.n }} transaction{{ m.n|pluralize }}</div>
+              </div>
+              <div class="amount" style="font-weight:600">€{{ m.t|floatformat:2 }}</div>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty"><i class="bi bi-shop"></i><p class="mt-2 mb-0">No merchant data.</p></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# ───── Highlights ───── #}
+<div class="card p-4">
+  <div class="row g-4 align-items-center">
+    <div class="col-md-6">
+      <div class="section-label mb-2"><i class="bi bi-cash-coin"></i> Largest expense</div>
+      {% if largest %}
+        <div class="d-flex align-items-baseline gap-3 flex-wrap">
+          <div style="font-size:1.6rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;">€{{ largest.amount|floatformat:2 }}</div>
+          <div class="text-muted small">{{ largest.date|date:'d M Y' }}</div>
+        </div>
+        <div class="mt-1">{{ largest.name }}{% if largest.location %} <span class="text-muted">· {{ largest.location }}</span>{% endif %}</div>
+        {% if largest.category %}<div class="mt-2"><span class="pill" style="background:{{ largest.category.color }}1f;color:{{ largest.category.color }}">{{ largest.category.name }}</span></div>{% endif %}
+      {% else %}
+        <div class="text-muted">—</div>
+      {% endif %}
+    </div>
+    <div class="col-md-6" style="border-left:1px solid var(--border);">
+      <div class="ps-md-4">
+        <div class="section-label mb-2"><i class="bi bi-arrow-counterclockwise"></i> Refunds</div>
+        {% if refund_count %}
+          <div class="d-flex align-items-baseline gap-3 flex-wrap">
+            <div style="font-size:1.6rem;font-weight:700;letter-spacing:-.02em;color:#16a34a;font-variant-numeric:tabular-nums;">€{{ refund_total|floatformat:2 }}</div>
+            <div class="text-muted small">{{ refund_count }} refund{{ refund_count|pluralize }}</div>
+          </div>
+          <div class="mt-1 text-muted small">Edit individual rows from the Costs page if any look wrong.</div>
+        {% else %}
+          <div class="text-muted">No refunds in this period.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script>
+  // "Clear" inside the doughnut filter dropdown — uncheck all checkboxes
+  const dcatClear = document.getElementById('dcat-clear');
+  if (dcatClear) {
+    dcatClear.addEventListener('click', () => {
+      document.querySelectorAll('.dcat-cb').forEach(cb => cb.checked = false);
+    });
+  }
+
+  // Custom-range form toggle
+  const customToggle = document.getElementById('custom-range-toggle');
+  const customForm   = document.getElementById('custom-range-form');
+  if (customToggle && customForm) {
+    customToggle.addEventListener('click', e => {
+      e.preventDefault();
+      customForm.style.display = customForm.style.display === 'none' ? '' : 'none';
+    });
+  }
+
+  const monthlyLabels = {{ monthly_labels_json|safe }};
+  const monthlyValues = {{ monthly_values_json|safe }};
+  const monthlyKeys   = {{ monthly_keys_json|safe }};
+  const monthlyByTheme= {{ monthly_by_theme_json|safe }};
+  const catLabels     = {{ cat_labels_json|safe }};
+  const catValues     = {{ cat_values_json|safe }};
+  const catColors     = {{ cat_colors_json|safe }};
+  const drillMonth    = {{ drill_month|default:""|stringformat:'r'|safe }};
+  const selectedRange = {{ selected_range|stringformat:'r'|safe }};
+  const startStr      = "{{ start|date:'Y-m-d' }}";
+  const endStr        = "{{ end|date:'Y-m-d' }}";
+
+  let monthlyChart = null;
+  function buildTotalDataset() {
+    const colors = monthlyKeys.map(k => k === drillMonth ? '#4338ca' : '#6366f1');
+    return [{ label: 'Total (€)', data: monthlyValues, backgroundColor: colors, hoverBackgroundColor: '#4f46e5', borderRadius: 6 }];
+  }
+  function buildThemeDatasets() {
+    return monthlyByTheme.map(t => ({ label: t.label, data: t.values, backgroundColor: t.color, borderRadius: 4, stack: 's' }));
+  }
+
+  function renderChart(mode) {
+    const canvas = document.getElementById('monthlyChart');
+    if (!canvas) return;
+    if (monthlyChart) monthlyChart.destroy();
+    monthlyChart = new Chart(canvas, {
+      type: 'bar',
+      data: { labels: monthlyLabels, datasets: mode === 'theme' ? buildThemeDatasets() : buildTotalDataset() },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: mode === 'theme', position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+          tooltip: { callbacks: { afterBody: (items) => mode === 'total' ? (monthlyKeys[items[0].dataIndex] === drillMonth ? 'Click another month to switch' : 'Click to focus this month') : '' } }
+        },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#f3f4f6' }, stacked: mode === 'theme', ticks: { font: { size: 11 } } },
+          x: { grid: { display: false }, stacked: mode === 'theme', ticks: { font: { size: 11 } } }
+        },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+        onClick: (e, els) => {
+          if (!els.length || mode !== 'total') return;
+          const ym = monthlyKeys[els[0].index];
+          const params = new URLSearchParams();
+          params.set('range', selectedRange);
+          if (selectedRange === 'custom') { if (startStr) params.set('start', startStr); if (endStr) params.set('end', endStr); }
+          if (ym !== drillMonth) params.set('month', ym);
+          window.location.href = '?' + params.toString();
+        }
+      }
+    });
+  }
+  if (monthlyLabels.length) renderChart('total');
+
+  document.querySelectorAll('#trend-toggle button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#trend-toggle button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      renderChart(b.dataset.mode);
+    });
+  });
+
+  if (catLabels.length) {
+    new Chart(document.getElementById('categoryChart'), {
+      type: 'doughnut',
+      data: { labels: catLabels, datasets: [{ data: catValues, backgroundColor: catColors, borderWidth: 2, borderColor: '#fff' }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, cutout: '65%' }
+    });
+  }
+</script>
+{% endblock %}

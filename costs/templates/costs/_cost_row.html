@@ -1,0 +1,38 @@
+<tr class="{% if c.needs_currency_fix %}row-warning{% elif c.is_refund %}row-refund{% endif %}">
+  <td class="text-nowrap">{{ c.date|date:'d.m.Y' }}</td>
+  <td>
+    <div>{{ c.name }}</div>
+    {% if c.note %}<div class="text-muted small mt-1" style="font-style:italic;max-width:32rem"><i class="bi bi-sticky"></i> {{ c.note|linebreaksbr }}</div>{% endif %}
+    <div class="d-flex gap-1 mt-1">
+      {% if c.category_suggestions and not c.category_id %}<span class="pill" style="background:#fef3c7;color:#92400e" title="Pick the right category from the dropdown"><i class="bi bi-question-diamond-fill"></i> Multiple matches: {{ c.category_suggestions }}</span>{% endif %}
+      {% if c.is_interest %}<span class="pill" style="background:#fef3c7;color:#92400e"><i class="bi bi-bookmark-fill"></i> Interest</span>{% endif %}
+      {% if c.is_refund %}<span class="pill" style="background:#d1fae5;color:#065f46"><i class="bi bi-arrow-counterclockwise"></i> Refund</span>{% endif %}
+      {% if c.needs_currency_fix %}<span class="pill" style="background:#fee2e2;color:#991b1b"><i class="bi bi-exclamation-triangle-fill"></i> Fix amount</span>{% endif %}
+      {% if c.source == 'manual' %}<span class="pill"><i class="bi bi-pencil"></i> Manual</span>{% endif %}
+    </div>
+  </td>
+  <td class="text-muted">{{ c.location|default:'—' }}</td>
+  <td>
+    <select class="form-select form-select-sm category-select"
+            hx-post="{% url 'cost_set_category' c.pk %}"
+            hx-trigger="change"
+            hx-swap="none"
+            name="category">
+      <option value="">—</option>
+      {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if c.category_id == cat.id %}selected{% endif %} data-color="{{ cat.color }}">{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+  </td>
+  <td class="amount {% if c.amount and c.amount < 0 %}negative{% endif %}">
+    {% if c.amount is not None %}€{{ c.amount|floatformat:2 }}{% else %}<span class="text-danger">—</span>{% endif %}
+  </td>
+  <td class="text-end text-nowrap">
+    <a href="{% url 'cost_edit' c.pk %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+    <form method="post" action="{% url 'cost_delete' c.pk %}" class="d-inline"
+          onsubmit="return confirm('Delete this cost?\n\n{{ c.date|date:'d.m.Y' }} · {{ c.name|escapejs }}{% if c.location %} ({{ c.location|escapejs }}){% endif %}\nAmount: €{{ c.amount|default_if_none:'—'|floatformat:2 }}{% if c.category %}\nCategory: {{ c.category.name|escapejs }}{% endif %}{% if c.note %}\nNote: {{ c.note|truncatechars:80|escapejs }}{% endif %}\n\nThis cannot be undone.')">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+    </form>
+  </td>
+</tr>

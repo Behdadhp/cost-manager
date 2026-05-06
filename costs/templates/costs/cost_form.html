@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}{{ mode|title }} cost · Cost Manager{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <h1 class="h3 mb-0" style="font-weight:700;letter-spacing:-0.02em;">{{ mode|title }} cost</h1>
+  <a href="{% url 'cost_list' %}" class="btn btn-link text-muted"><i class="bi bi-arrow-left"></i> Back</a>
+</div>
+
+<div class="card p-4" style="max-width:640px">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">Date</label>
+        {{ form.date }}
+        {{ form.date.errors }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Amount (€)</label>
+        {{ form.amount }}
+        {{ form.amount.errors }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">Name</label>
+        {{ form.name }}
+        {{ form.name.errors }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Location <span class="text-muted small">(optional)</span></label>
+        {{ form.location }}
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Category</label>
+        {{ form.category }}
+      </div>
+      <div class="col-12">
+        <label class="form-label">Note <span class="text-muted small">(optional)</span></label>
+        {{ form.note }}
+      </div>
+    </div>
+    <div class="d-flex gap-2 mt-4">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save</button>
+      <a href="{% if next %}{{ next }}{% else %}{% url 'cost_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

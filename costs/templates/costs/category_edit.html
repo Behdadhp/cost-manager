@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block title %}Edit {{ category.name }} · Cost Manager{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <h1 class="h3 mb-0" style="font-weight:700;letter-spacing:-0.02em;">Edit category</h1>
+  <a href="{% url 'category_list' %}" class="btn btn-link text-muted"><i class="bi bi-arrow-left"></i> Back</a>
+</div>
+
+{% include 'costs/_color_themes.html' with wrapper_class='mb-3' %}
+
+<div class="card p-4" style="max-width:560px">
+  <form method="post">{% csrf_token %}
+    <div class="mb-3">
+      <label class="form-label">Name</label>
+      {{ form.name }}
+      {{ form.name.errors }}
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Color</label>
+      <input type="hidden" name="color" id="color-value" value="{{ category.color }}">
+      <div class="d-flex gap-2 align-items-center" id="color-swatches">
+        {% for c in default_colors %}
+          <button type="button" class="color-swatch{% if c == category.color %} selected{% endif %}"
+                  data-color="{{ c }}" style="background:{{ c }}" aria-label="{{ c }}"></button>
+        {% endfor %}
+        <label class="color-swatch more{% if category.color not in default_colors %} selected{% endif %}"
+               style="{% if category.color not in default_colors %}background:{{ category.color }}{% endif %}"
+               title="Custom color">
+          <input type="color" id="custom-color" value="{{ category.color }}">
+          <i class="bi bi-plus-lg"></i>
+        </label>
+      </div>
+      <div class="text-muted small mt-2">Tip: keep the color matching one of the themes above so the dashboard groups it correctly.</div>
+    </div>
+    <div class="d-flex gap-2 mt-4">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Save</button>
+      <a href="{% url 'category_list' %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function() {
+    const colorInput = document.getElementById('color-value');
+    const customInput = document.getElementById('custom-color');
+    const swatches = document.querySelectorAll('#color-swatches .color-swatch[data-color]');
+    const moreBtn = document.querySelector('#color-swatches .color-swatch.more');
+
+    swatches.forEach(s => {
+      s.addEventListener('click', () => {
+        colorInput.value = s.dataset.color;
+        document.querySelectorAll('#color-swatches .color-swatch').forEach(x => x.classList.remove('selected'));
+        s.classList.add('selected');
+      });
+    });
+    customInput.addEventListener('input', e => {
+      colorInput.value = e.target.value;
+      document.querySelectorAll('#color-swatches .color-swatch').forEach(x => x.classList.remove('selected'));
+      moreBtn.classList.add('selected');
+      moreBtn.style.background = e.target.value;
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Categories · Cost Manager{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <div>
+    <h1 class="h3 mb-1" style="font-weight:700;letter-spacing:-0.02em;">Categories</h1>
+    <p class="text-muted mb-0">Tag your costs by merchant or theme</p>
+  </div>
+</div>
+
+{% include 'costs/_color_themes.html' with wrapper_class='mb-3' %}
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card p-4">
+      <h5 class="mb-3">New category</h5>
+      <form method="post">{% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label">Name</label>
+          {{ form.name }}
+          {{ form.name.errors }}
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Color</label>
+          <input type="hidden" name="color" id="color-value" value="{{ default_colors.0 }}">
+          <div class="d-flex gap-2 align-items-center" id="color-swatches">
+            {% for c in default_colors %}
+              <button type="button" class="color-swatch{% if forloop.first %} selected{% endif %}"
+                      data-color="{{ c }}" style="background:{{ c }}" aria-label="{{ c }}"></button>
+            {% endfor %}
+            <label class="color-swatch more" title="Custom color">
+              <input type="color" id="custom-color" value="{{ default_colors.0 }}">
+              <i class="bi bi-plus-lg"></i>
+            </label>
+          </div>
+        </div>
+        <button class="btn btn-primary w-100"><i class="bi bi-plus"></i> Add category</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">All categories</div>
+      {% if not categories %}
+        <div class="empty"><i class="bi bi-tags"></i><p class="mt-2 mb-0">No categories yet.</p></div>
+      {% else %}
+        <ul class="list-group list-group-flush">
+          {% for c in categories %}
+            <li class="list-group-item d-flex align-items-center justify-content-between">
+              <span class="d-flex align-items-center gap-2">
+                <span style="width:1rem;height:1rem;border-radius:50%;background:{{ c.color }};display:inline-block"></span>
+                <strong>{{ c.name }}</strong>
+                <span class="text-muted small">· {{ c.usage }} cost{{ c.usage|pluralize }}</span>
+              </span>
+              <div class="d-flex gap-1">
+                <a href="{% url 'category_edit' c.pk %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                <form method="post" action="{% url 'category_delete' c.pk %}" onsubmit="return confirm('Delete category &quot;{{ c.name }}&quot;? Costs will become uncategorized.')">{% csrf_token %}
+                  <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                </form>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function() {
+    const colorInput = document.getElementById('color-value');
+    const customInput = document.getElementById('custom-color');
+    const swatches = document.querySelectorAll('#color-swatches .color-swatch[data-color]');
+    const moreBtn = document.querySelector('#color-swatches .color-swatch.more');
+
+    swatches.forEach(s => {
+      s.addEventListener('click', () => {
+        colorInput.value = s.dataset.color;
+        document.querySelectorAll('#color-swatches .color-swatch').forEach(x => x.classList.remove('selected'));
+        s.classList.add('selected');
+      });
+    });
+    customInput.addEventListener('input', e => {
+      colorInput.value = e.target.value;
+      document.querySelectorAll('#color-swatches .color-swatch').forEach(x => x.classList.remove('selected'));
+      moreBtn.classList.add('selected');
+      moreBtn.style.background = e.target.value;
+    });
+  })();
+</script>
+{% endblock %}
